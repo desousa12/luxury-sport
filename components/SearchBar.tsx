@@ -12,7 +12,7 @@ export function SearchBar({
   placeholder = "Buscar equipo o camiseta...",
 }: SearchBarProps) {
   return (
-    <div className="sticky top-0 z-10 bg-slate-50/90 pb-2 backdrop-blur-sm">
+    <div className="sticky top-0 z-10 pb-2 backdrop-blur-sm">
       <label className="search-bar__field">
         <input
           aria-label="Buscar productos"

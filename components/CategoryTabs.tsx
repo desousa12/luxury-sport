@@ -14,8 +14,8 @@ export function CategoryTabs({
   onSelect,
 }: CategoryTabsProps) {
   return (
-    <div className="overflow-x-auto pb-2">
-      <div className="flex min-w-max gap-2">
+    <div className="category-tabs">
+      <div className="category-tabs__inner">
         {categories.map((category) => {
           const isSelected = selectedCategory === category.id;
 

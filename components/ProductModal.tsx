@@ -98,6 +98,12 @@ export function ProductModal({
             src={product.imagen}
             alt={product.nombre}
             className="product-modal__image"
+            onError={(event) => {
+              const target = event.currentTarget;
+              if (target.src !== "/images/luxurysport-logo.jpg") {
+                target.src = "/images/luxurysport-logo.jpg";
+              }
+            }}
           />
           <button
             type="button"

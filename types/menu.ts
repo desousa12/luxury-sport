@@ -1,26 +1,32 @@
-export type TeamCategoryId =
-  | "barcelona"
-  | "real-madrid"
-  | "bayern-munich"
-  | "espana"
-  | "psg"
-  | "inter-miami"
-  | "chelsea";
+export type TeamCategoryId = string;
 
 export type Product = {
   id: string;
   nombre: string;
   equipo: string;
-  categoria: TeamCategoryId;
+  jugador?: string;
+  tipo?: string;
   precio: number;
   imagen: string;
   tallas: string[];
+  tallasDisponibles: string[];
+  disponible: boolean;
   descripcion?: string;
 };
 
 export type TeamCategory = {
   id: TeamCategoryId | "all";
   name: string;
+};
+
+export type ProductGroup = {
+  key: string;
+  equipo: string;
+  tipo?: string;
+  products: Product[];
+  coverImage: string;
+  images: string[];
+  disponible: boolean;
 };
 
 export type CartItem = {

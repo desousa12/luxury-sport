@@ -55,3 +55,35 @@ export const createWhatsAppOrderLink = ({
   const normalizedPhone = phoneNumber.replace(/\D/g, "");
   return `https://wa.me/${normalizedPhone}?text=${encodeURIComponent(message)}`;
 };
+
+export const createAvailabilityConsultLink = ({
+  phoneNumber = WHATSAPP_PHONE_NUMBER,
+  equipo,
+  jugador,
+  tipo,
+  talla,
+  precio,
+}: {
+  phoneNumber?: string;
+  equipo: string;
+  jugador?: string;
+  tipo?: string;
+  talla?: string;
+  precio?: number;
+}) => {
+  const lines = [
+    "Hola, quiero consultar la disponibilidad de esta camiseta:",
+    "",
+    `• Equipo: ${equipo}`,
+    ...(tipo ? [`• Modelo: ${tipo}`] : []),
+    ...(jugador ? [`• Jugador: ${jugador}`] : []),
+    ...(talla ? [`• Talla consultada: ${talla}`] : []),
+    ...(precio ? [`• Precio de referencia: ${formatCurrency(precio)}`] : []),
+    "",
+    "¿Está disponible? Quedo atento.",
+  ];
+
+  const message = lines.join("\n");
+  const normalizedPhone = phoneNumber.replace(/\D/g, "");
+  return `https://wa.me/${normalizedPhone}?text=${encodeURIComponent(message)}`;
+};

@@ -2,33 +2,219 @@
 
 import { useEffect, useMemo, useState } from "react";
 
-import { products, teamCategories } from "../data/menuData";
 import type {
   CartItem,
   OrderType,
   Product,
+  ProductGroup,
   ProductPayload,
+  TeamCategory,
 } from "../types/menu";
-import { createWhatsAppOrderLink } from "../utils/whatsapp";
+import {
+  createAvailabilityConsultLink,
+  createWhatsAppOrderLink,
+} from "../utils/whatsapp";
 import { CartDrawer } from "./CartDrawer";
 import { CategoryTabs } from "./CategoryTabs";
 import { Header } from "./Header";
 import { ProductModal } from "./ProductModal";
-import { ProductCard } from "./ProductCard";
+import { ProductGroupCard } from "./ProductGroupCard";
+import { ProductGroupModal } from "./ProductGroupModal";
 import { SearchBar } from "./SearchBar";
-import { SplashScreen } from "./SplashScreen";
 
 const GOOGLE_SHEETS_URL = process.env.NEXT_PUBLIC_GOOGLE_SHEETS_URL;
+const DEFAULT_TALLAS = ["S", "M", "L", "XL"];
+
+type CatalogErrorKind =
+  | "not-configured"
+  | "empty"
+  | "http"
+  | "network"
+  | "parse";
+
+type CatalogError = {
+  kind: CatalogErrorKind;
+  message: string;
+};
+
+const parseTallasDisponibles = (raw: unknown): string[] => {
+  if (Array.isArray(raw)) {
+    return raw
+      .map((talla) => String(talla).trim().toUpperCase())
+      .filter(Boolean);
+  }
+  if (typeof raw !== "string") return [];
+  return raw
+    .split(/[,;/]+/)
+    .map((talla) => talla.trim().toUpperCase())
+    .filter(Boolean);
+};
+
+const buildNombre = ({
+  equipo,
+  jugador,
+  tipo,
+}: {
+  equipo: string;
+  jugador?: string;
+  tipo?: string;
+}): string => {
+  const parts: string[] = [];
+  if (jugador) parts.push(jugador);
+  if (equipo) parts.push(equipo);
+  if (tipo) parts.push(tipo);
+  return parts.join(" - ");
+};
+
+const normalizeProductRow = (row: Record<string, unknown>, index: number): Product => {
+  const equipo = String(row.equipo ?? "").trim();
+  const jugador = String(row.jugador ?? "").trim();
+  const tipo = String(row.tipo ?? "").trim();
+  const precio = Number(row.precio ?? 0) || 0;
+  const imagen = String(row.imagen ?? "").trim();
+  const id = String(row.id ?? "").trim() || `${equipo}-${index}`;
+  const tallasDisponibles = parseTallasDisponibles(
+    row.tallasDisponibles ?? row.Tallas_Disponibles ?? row.tallas_disponibles,
+  );
+  const nombre =
+    String(row.nombre ?? "").trim() || buildNombre({ equipo, jugador, tipo });
+
+  return {
+    id,
+    nombre,
+    equipo,
+    jugador: jugador || undefined,
+    tipo: tipo || undefined,
+    precio,
+    imagen,
+    tallas: [...DEFAULT_TALLAS],
+    tallasDisponibles,
+    disponible: tallasDisponibles.length > 0,
+  };
+};
 
 export function ProductCatalog() {
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [cart, setCart] = useState<CartItem[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [isLoadingProducts, setIsLoadingProducts] = useState(true);
+  const [catalogError, setCatalogError] = useState<CatalogError | null>(null);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const [selectedGroup, setSelectedGroup] = useState<ProductGroup | null>(null);
   const [editingCartItemId, setEditingCartItemId] = useState<string | null>(null);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [sheetStatus, setSheetStatus] = useState<"idle" | "sending" | "sent" | "error" | "not-configured">("idle");
   const [isDark, setIsDark] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    setCatalogError(null);
+
+    if (!GOOGLE_SHEETS_URL) {
+      console.warn(
+        "[LuxurySport] NEXT_PUBLIC_GOOGLE_SHEETS_URL no está configurada. El catálogo no puede cargarse.",
+      );
+      setProducts([]);
+      setCatalogError({
+        kind: "not-configured",
+        message:
+          "Catálogo no configurado: falta la variable NEXT_PUBLIC_GOOGLE_SHEETS_URL.",
+      });
+      setIsLoadingProducts(false);
+      return;
+    }
+
+    setIsLoadingProducts(true);
+    fetch(GOOGLE_SHEETS_URL, { method: "GET" })
+      .then(async (response) => {
+        if (!response.ok) {
+          const detail = await response.text().catch(() => "");
+          console.error(
+            `[LuxurySport] GET al catálogo respondió HTTP ${response.status}.`,
+            detail,
+          );
+          throw new Error(`http-${response.status}`);
+        }
+        const contentType = response.headers.get("content-type") ?? "";
+        if (!contentType.includes("application/json")) {
+          console.error(
+            "[LuxurySport] La respuesta no es JSON. ¿La web app de Apps Script está publicada y accesible?",
+            contentType,
+          );
+          throw new Error("parse");
+        }
+        return response.json() as Promise<{
+          ok?: boolean;
+          products?: Record<string, unknown>[];
+        }>;
+      })
+      .then((data) => {
+        if (cancelled) return;
+
+        if (!data || data.ok !== true) {
+          console.error(
+            "[LuxurySport] Respuesta del catálogo sin ok:true.",
+            data,
+          );
+          setProducts([]);
+          setCatalogError({
+            kind: "empty",
+            message:
+              "Google Sheets respondió sin un catálogo válido (ok=false). Revisa la pestaña Catalogo y el doGet.",
+          });
+          setIsLoadingProducts(false);
+          return;
+        }
+
+        if (!Array.isArray(data.products) || data.products.length === 0) {
+          console.warn(
+            "[LuxurySport] El catálogo llegó vacío desde Google Sheets.",
+            data,
+          );
+          setProducts([]);
+          setCatalogError({
+            kind: "empty",
+            message:
+              "El catálogo de Google Sheets está vacío. Agrega filas en la pestaña Catalogo.",
+          });
+          setIsLoadingProducts(false);
+          return;
+        }
+
+        setProducts(data.products.map(normalizeProductRow));
+        setCatalogError(null);
+        setIsLoadingProducts(false);
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        console.error(
+          "[LuxurySport] No se pudo cargar el catálogo desde Google Sheets.",
+          error,
+        );
+        setProducts([]);
+        setCatalogError({
+          kind: "network",
+          message:
+            "No se pudo cargar el catálogo desde Google Sheets. Revisa la URL, la publicación de la web app y tu conexión.",
+        });
+        setIsLoadingProducts(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const teamCategories = useMemo<TeamCategory[]>(() => {
+    const uniqueTeams = Array.from(
+      new Set(products.map((product) => product.equipo).filter(Boolean)),
+    );
+    return [
+      { id: "all", name: "Todos" },
+      ...uniqueTeams.map((equipo) => ({ id: equipo, name: equipo })),
+    ];
+  }, [products]);
 
   useEffect(() => {
     const savedTheme = window.localStorage.getItem("luxury-sport-theme");
@@ -48,18 +234,54 @@ export function ProductCatalog() {
     });
   };
 
-  const filteredProducts = useMemo(() => {
+  const productGroups = useMemo<ProductGroup[]>(() => {
+    const grouped = new Map<string, Product[]>();
+    products.forEach((product) => {
+      const key = `${product.equipo}|||${product.tipo ?? ""}`;
+      const bucket = grouped.get(key);
+      if (bucket) {
+        bucket.push(product);
+      } else {
+        grouped.set(key, [product]);
+      }
+    });
+
+    return Array.from(grouped.entries()).map(([key, items]) => {
+      const first = items[0];
+      const disponible = items.some((item) => item.disponible);
+      const cover = items.find((item) => item.disponible) ?? first;
+      return {
+        key,
+        equipo: first.equipo,
+        tipo: first.tipo,
+        products: items,
+        coverImage: cover.imagen,
+        images: items.map((item) => item.imagen),
+        disponible,
+      };
+    });
+  }, [products]);
+
+  const filteredGroups = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
-    return products.filter((product) => {
+    const filtered = productGroups.filter((group) => {
       const matchesCategory =
-        selectedCategory === "all" || product.categoria === selectedCategory;
+        selectedCategory === "all" || group.equipo === selectedCategory;
       const matchesSearch =
         !query ||
-        product.nombre.toLowerCase().includes(query) ||
-        product.equipo.toLowerCase().includes(query);
+        group.equipo.toLowerCase().includes(query) ||
+        group.products.some(
+          (product) =>
+            product.nombre.toLowerCase().includes(query) ||
+            (product.jugador?.toLowerCase().includes(query) ?? false),
+        );
       return matchesCategory && matchesSearch;
     });
-  }, [searchQuery, selectedCategory]);
+
+    return [...filtered].sort(
+      (a, b) => Number(b.disponible) - Number(a.disponible),
+    );
+  }, [productGroups, searchQuery, selectedCategory]);
 
   const totalItems = useMemo(
     () => cart.reduce((sum, item) => sum + item.quantity, 0),
@@ -98,9 +320,23 @@ export function ProductCatalog() {
     });
   };
 
-  const handleCustomizeProduct = (product: Product) => {
+  const handleOpenGroup = (group: ProductGroup) => {
     setEditingCartItemId(null);
-    setSelectedProduct(product);
+    setSelectedGroup(group);
+  };
+
+  const handleGroupConfirm = (payload: ProductPayload) => {
+    addProductToCart(payload);
+    setSelectedGroup(null);
+  };
+
+  const handleConsultGroup = (group: ProductGroup) => {
+    const link = createAvailabilityConsultLink({
+      equipo: group.equipo,
+      tipo: group.tipo,
+      precio: group.products[0]?.precio,
+    });
+    window.open(link, "_blank", "noopener,noreferrer");
   };
 
   const handleConfirmProductModal = (payload: ProductPayload) => {
@@ -211,7 +447,6 @@ export function ProductCatalog() {
 
   return (
     <div className={isDark ? "menu-app menu-app--dark" : "menu-app"}>
-      <SplashScreen />
       <div className="menu-shell">
         <Header
           totalItems={totalItems}
@@ -229,16 +464,32 @@ export function ProductCatalog() {
             selectedCategory={selectedCategory}
             onSelect={setSelectedCategory}
           />
+          {isLoadingProducts ? (
+            <div
+              className="catalog-loading"
+              role="status"
+              aria-live="polite"
+            >
+              Cargando catálogo desde Google Sheets...
+            </div>
+          ) : null}
+          {!isLoadingProducts && catalogError ? (
+            <div className="catalog-error" role="alert">
+              <strong>No se pudo cargar el catálogo.</strong>
+              <p>{catalogError.message}</p>
+            </div>
+          ) : null}
           <section className="product-grid" aria-live="polite">
-            {filteredProducts.map((product) => (
-              <ProductCard
-                key={product.id}
-                product={product}
-                onCustomize={handleCustomizeProduct}
+            {filteredGroups.map((group) => (
+              <ProductGroupCard
+                key={group.key}
+                group={group}
+                onOpen={handleOpenGroup}
+                onConsult={handleConsultGroup}
               />
             ))}
           </section>
-          {filteredProducts.length === 0 ? (
+          {!isLoadingProducts && !catalogError && filteredGroups.length === 0 ? (
             <div className="empty-category">
               No encontramos camisetas con esa búsqueda.
             </div>
@@ -276,6 +527,15 @@ export function ProductCatalog() {
           }
           onClose={handleCloseProductModal}
           onConfirm={handleConfirmProductModal}
+        />
+      ) : null}
+
+      {selectedGroup ? (
+        <ProductGroupModal
+          key={selectedGroup.key}
+          group={selectedGroup}
+          onClose={() => setSelectedGroup(null)}
+          onConfirm={handleGroupConfirm}
         />
       ) : null}
 

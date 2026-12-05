@@ -21,7 +21,18 @@ export function ProductCard({
       onClick={() => onCustomize(product)}
     />
     <div className="product-card__image-wrap">
-        <img src={product.imagen} alt={product.nombre} className="product-card__image" />
+        <img
+          src={product.imagen}
+          alt={product.nombre}
+          className="product-card__image"
+          loading="lazy"
+          onError={(event) => {
+            const target = event.currentTarget;
+            if (target.src !== "/images/luxurysport-logo.jpg") {
+              target.src = "/images/luxurysport-logo.jpg";
+            }
+          }}
+        />
       </div>
       <div className="product-card__body">
         <div className="product-card__details">
