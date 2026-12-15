@@ -3,21 +3,29 @@ import type { CartItem, OrderType } from "../types/menu";
 export const WHATSAPP_PHONE_NUMBER =
   process.env.NEXT_PUBLIC_WHATSAPP_PHONE_NUMBER ?? "584149574838";
 
-export const formatCurrency = (value: number) =>
-  new Intl.NumberFormat("en-US", {
+export const formatCurrency = (
+  value: number,
+  currencyCode = "USD",
+  locale = "en-US",
+) =>
+  new Intl.NumberFormat(locale, {
     style: "currency",
-    currency: "USD",
+    currency: currencyCode,
     maximumFractionDigits: 0,
   }).format(value);
 
 export const createWhatsAppOrderLink = ({
   phoneNumber = WHATSAPP_PHONE_NUMBER,
+  currencyCode = "USD",
+  currencyLocale = "en-US",
   cart,
   customerName,
   orderType,
   deliveryAddress,
 }: {
   phoneNumber?: string;
+  currencyCode?: string;
+  currencyLocale?: string;
   cart: CartItem[];
   customerName: string;
   orderType: OrderType;
@@ -45,10 +53,10 @@ export const createWhatsAppOrderLink = ({
       : []),
     "",
     ...cart.map((item) => {
-      return `• ${item.quantity}x ${item.name} (${item.team}) - Talla ${item.size} - ${formatCurrency(item.price * item.quantity)}`;
+      return `• ${item.quantity}x ${item.name} (${item.team}) - Talla ${item.size} - ${formatCurrency(item.price * item.quantity, currencyCode, currencyLocale)}`;
     }),
     "",
-    `💳 Total: ${formatCurrency(total)}`,
+    `💳 Total: ${formatCurrency(total, currencyCode, currencyLocale)}`,
   ];
 
   const message = lines.join("\n");
@@ -58,6 +66,8 @@ export const createWhatsAppOrderLink = ({
 
 export const createAvailabilityConsultLink = ({
   phoneNumber = WHATSAPP_PHONE_NUMBER,
+  currencyCode = "USD",
+  currencyLocale = "en-US",
   equipo,
   jugador,
   tipo,
@@ -65,6 +75,8 @@ export const createAvailabilityConsultLink = ({
   precio,
 }: {
   phoneNumber?: string;
+  currencyCode?: string;
+  currencyLocale?: string;
   equipo: string;
   jugador?: string;
   tipo?: string;
@@ -78,7 +90,11 @@ export const createAvailabilityConsultLink = ({
     ...(tipo ? [`• Modelo: ${tipo}`] : []),
     ...(jugador ? [`• Jugador: ${jugador}`] : []),
     ...(talla ? [`• Talla consultada: ${talla}`] : []),
-    ...(precio ? [`• Precio de referencia: ${formatCurrency(precio)}`] : []),
+    ...(precio
+      ? [
+          `• Precio de referencia: ${formatCurrency(precio, currencyCode, currencyLocale)}`,
+        ]
+      : []),
     "",
     "¿Está disponible? Quedo atento.",
   ];

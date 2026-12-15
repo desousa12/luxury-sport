@@ -7,6 +7,8 @@ type ProductGroupCardProps = {
   group: ProductGroup;
   onOpen: (group: ProductGroup) => void;
   onConsult: (group: ProductGroup) => void;
+  currencyCode: string;
+  currencyLocale: string;
 };
 
 const handleImageError = (event: React.SyntheticEvent<HTMLImageElement>) => {
@@ -20,6 +22,8 @@ export function ProductGroupCard({
   group,
   onOpen,
   onConsult,
+  currencyCode,
+  currencyLocale,
 }: ProductGroupCardProps) {
   const price = group.products[0]?.precio ?? 0;
   const label = group.tipo ? `${group.equipo} · ${group.tipo}` : group.equipo;
@@ -54,7 +58,9 @@ export function ProductGroupCard({
               : "Sin stock por ahora"}
           </p>
         </div>
-        <span className="product-card__price">{formatCurrency(price)}</span>
+        <span className="product-card__price">
+          {formatCurrency(price, currencyCode, currencyLocale)}
+        </span>
         {group.disponible ? (
           <button
             type="button"

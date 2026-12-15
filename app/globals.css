@@ -16,6 +16,12 @@
   --gold: #c7c7c7;
 }
 
+.category-tabs__inner {
+  width: 100%;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
 html {
   scroll-behavior: smooth;
 }
@@ -787,10 +793,18 @@ button:focus-visible {
 }
 
 .category-tabs {
+  margin: 0 0 14px;
   overflow-x: auto;
   padding-bottom: 8px;
+  overscroll-behavior-x: contain;
   scrollbar-width: none;
   -ms-overflow-style: none;
+}
+
+.category-tabs__inner {
+  display: flex;
+  width: max-content;
+  gap: 8px;
 }
 
 .category-tabs::-webkit-scrollbar {
@@ -1719,6 +1733,18 @@ button:focus-visible {
   background: #000000;
   color: #ffffff;
   box-shadow: 0 5px 16px rgba(0, 0, 0, .14);
+}
+
+.category-tab--urban:not(.category-tab--active) {
+  border-color: #b6a276;
+  background: color-mix(in srgb, #b6a276 9%, var(--surface));
+  color: var(--ink);
+}
+
+.category-tab--urban.category-tab--active,
+.category-tab--urban.category-tab--active:hover {
+  border-color: #b6a276;
+  box-shadow: 0 0 0 2px color-mix(in srgb, #b6a276 28%, transparent), 0 5px 16px rgba(0, 0, 0, .14);
 }
 
 .menu-app--dark .category-tab--active,

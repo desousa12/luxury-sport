@@ -2,6 +2,7 @@
 
 type HeaderProps = {
   totalItems: number;
+  storeName: string;
   categoryName?: string;
   onBack?: () => void;
   onOpenCart: () => void;
@@ -9,6 +10,7 @@ type HeaderProps = {
 
 export function Header({
   totalItems,
+  storeName,
   categoryName,
   onBack,
   onOpenCart,
@@ -44,10 +46,10 @@ export function Header({
       <div className="header-brand">
         <img
           src="/images/luxurysport-logo.jpg"
-          alt="Luxury Sport"
+          alt={storeName}
           className="header-brand__logo"
         />
-        <h1 className="sr-only">Luxury Sport</h1>
+        <h1 className="sr-only">{storeName}</h1>
       </div>
 
       <button

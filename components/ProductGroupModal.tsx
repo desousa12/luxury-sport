@@ -12,6 +12,9 @@ type ProductGroupModalProps = {
   group: ProductGroup;
   onClose: () => void;
   onConfirm: (payload: ProductPayload) => void;
+  phoneNumber: string;
+  currencyCode: string;
+  currencyLocale: string;
 };
 
 const handleImageError = (event: React.SyntheticEvent<HTMLImageElement>) => {
@@ -27,6 +30,9 @@ export function ProductGroupModal({
   group,
   onClose,
   onConfirm,
+  phoneNumber,
+  currencyCode,
+  currencyLocale,
 }: ProductGroupModalProps) {
   const [photoIndex, setPhotoIndex] = useState(0);
   const [selectedProductId, setSelectedProductId] = useState<string | null>(null);
@@ -42,7 +48,7 @@ export function ProductGroupModal({
   const label = group.tipo ? `${group.equipo} · ${group.tipo}` : group.equipo;
 
   const selectedSizeAvailable =
-    Boolean(selectedProduct && selectedSize) &&
+    Boolean(selectedProduct?.disponible && selectedSize) &&
     Boolean(selectedProduct?.tallasDisponibles.includes(selectedSize));
 
   const canConfirm =
@@ -51,7 +57,7 @@ export function ProductGroupModal({
     quantity > 0;
 
   const productHasNoStock = selectedProduct
-    ? selectedProduct.tallasDisponibles.length === 0
+    ? !selectedProduct.disponible
     : !group.disponible;
 
   const closeModal = () => {
@@ -87,6 +93,9 @@ export function ProductGroupModal({
 
   const openConsult = (talla?: string) => {
     const link = createAvailabilityConsultLink({
+      phoneNumber,
+      currencyCode,
+      currencyLocale,
       equipo: group.equipo,
       tipo: group.tipo,
       jugador: selectedProduct?.jugador,
@@ -188,7 +197,9 @@ export function ProductGroupModal({
               {group.products.length}{" "}
               {group.products.length === 1 ? "camiseta" : "camisetas"} en este grupo
             </p>
-            <strong className="product-modal__price">{formatCurrency(price)}</strong>
+            <strong className="product-modal__price">
+              {formatCurrency(price, currencyCode, currencyLocale)}
+            </strong>
           </div>
 
           <fieldset className="product-modal__section">
@@ -281,7 +292,13 @@ export function ProductGroupModal({
                 ) : null}
                 <div className="product-modal__total-line">
                   <span>Total</span>
-                  <strong>{formatCurrency(selectedProduct.precio * quantity)}</strong>
+                  <strong>
+                    {formatCurrency(
+                      selectedProduct.precio * quantity,
+                      currencyCode,
+                      currencyLocale,
+                    )}
+                  </strong>
                 </div>
               </div>
 

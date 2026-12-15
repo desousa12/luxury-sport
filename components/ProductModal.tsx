@@ -10,6 +10,8 @@ type ProductModalProps = {
   initialCartItem?: CartItem;
   onClose: () => void;
   onConfirm: (payload: ProductPayload) => void;
+  currencyCode: string;
+  currencyLocale: string;
 };
 
 export function ProductModal({
@@ -17,6 +19,8 @@ export function ProductModal({
   initialCartItem,
   onClose,
   onConfirm,
+  currencyCode,
+  currencyLocale,
 }: ProductModalProps) {
   const [selectedSize, setSelectedSize] = useState("");
   const [quantity, setQuantity] = useState(1);
@@ -59,6 +63,8 @@ export function ProductModal({
   const canConfirm =
     Boolean(selectedSize) &&
     product.tallas.includes(selectedSize) &&
+    product.disponible &&
+    product.tallasDisponibles.includes(selectedSize) &&
     quantity > 0;
 
   const confirmProduct = () => {
@@ -119,7 +125,9 @@ export function ProductModal({
           <div>
             <h3 id="product-modal-title">{product.nombre}</h3>
             <p className="product-modal__description">{product.equipo}</p>
-            <strong className="product-modal__price">{formatCurrency(product.precio)}</strong>
+            <strong className="product-modal__price">
+              {formatCurrency(product.precio, currencyCode, currencyLocale)}
+            </strong>
           </div>
 
           <fieldset className="product-modal__section">
@@ -128,7 +136,13 @@ export function ProductModal({
               {product.tallas.map((size) => (
                 <label
                   key={size}
-                  className={`product-modal__size${selectedSize === size ? " product-modal__size--selected" : ""}`}
+                  className={[
+                    "product-modal__size",
+                    selectedSize === size ? "product-modal__size--selected" : "",
+                    !product.tallasDisponibles.includes(size)
+                      ? "product-modal__size--unavailable"
+                      : "",
+                  ].join(" ")}
                 >
                   <input
                     type="radio"
@@ -137,7 +151,10 @@ export function ProductModal({
                     checked={selectedSize === size}
                     onChange={() => setSelectedSize(size)}
                   />
-                  {size}
+                  <span>{size}</span>
+                  {!product.tallasDisponibles.includes(size) ? (
+                    <small>Agotada</small>
+                  ) : null}
                 </label>
               ))}
             </div>
@@ -168,7 +185,13 @@ export function ProductModal({
             {!selectedSize ? <p>Selecciona una talla para continuar.</p> : null}
             <div className="product-modal__total-line">
               <span>Total</span>
-              <strong>{formatCurrency(product.precio * quantity)}</strong>
+              <strong>
+                {formatCurrency(
+                  product.precio * quantity,
+                  currencyCode,
+                  currencyLocale,
+                )}
+              </strong>
             </div>
           </div>
 

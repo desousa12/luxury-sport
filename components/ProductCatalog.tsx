@@ -10,6 +10,11 @@ import type {
   ProductPayload,
   TeamCategory,
 } from "../types/menu";
+import type {
+  StoreCategory,
+  StoreProduct,
+  StoreSettings,
+} from "../lib/supabase";
 import {
   createAvailabilityConsultLink,
   createWhatsAppOrderLink,
@@ -22,199 +27,38 @@ import { ProductGroupCard } from "./ProductGroupCard";
 import { ProductGroupModal } from "./ProductGroupModal";
 import { SearchBar } from "./SearchBar";
 
-const GOOGLE_SHEETS_URL = process.env.NEXT_PUBLIC_GOOGLE_SHEETS_URL;
-const DEFAULT_TALLAS = ["S", "M", "L", "XL"];
-
-type CatalogErrorKind =
-  | "not-configured"
-  | "empty"
-  | "http"
-  | "network"
-  | "parse";
-
-type CatalogError = {
-  kind: CatalogErrorKind;
-  message: string;
+type ProductCatalogProps = {
+  initialProducts: StoreProduct[];
+  categories: StoreCategory[];
+  settings: StoreSettings;
+  catalogError?: string;
 };
 
-const parseTallasDisponibles = (raw: unknown): string[] => {
-  if (Array.isArray(raw)) {
-    return raw
-      .map((talla) => String(talla).trim().toUpperCase())
-      .filter(Boolean);
-  }
-  if (typeof raw !== "string") return [];
-  return raw
-    .split(/[,;/]+/)
-    .map((talla) => talla.trim().toUpperCase())
-    .filter(Boolean);
-};
-
-const buildNombre = ({
-  equipo,
-  jugador,
-  tipo,
-}: {
-  equipo: string;
-  jugador?: string;
-  tipo?: string;
-}): string => {
-  const parts: string[] = [];
-  if (jugador) parts.push(jugador);
-  if (equipo) parts.push(equipo);
-  if (tipo) parts.push(tipo);
-  return parts.join(" - ");
-};
-
-const normalizeProductRow = (row: Record<string, unknown>, index: number): Product => {
-  const equipo = String(row.equipo ?? "").trim();
-  const jugador = String(row.jugador ?? "").trim();
-  const tipo = String(row.tipo ?? "").trim();
-  const precio = Number(row.precio ?? 0) || 0;
-  const imagen = String(row.imagen ?? "").trim();
-  const id = String(row.id ?? "").trim() || `${equipo}-${index}`;
-  const tallasDisponibles = parseTallasDisponibles(
-    row.tallasDisponibles ?? row.Tallas_Disponibles ?? row.tallas_disponibles,
-  );
-  const nombre =
-    String(row.nombre ?? "").trim() || buildNombre({ equipo, jugador, tipo });
-
-  return {
-    id,
-    nombre,
-    equipo,
-    jugador: jugador || undefined,
-    tipo: tipo || undefined,
-    precio,
-    imagen,
-    tallas: [...DEFAULT_TALLAS],
-    tallasDisponibles,
-    disponible: tallasDisponibles.length > 0,
-  };
-};
-
-export function ProductCatalog() {
+export function ProductCatalog({
+  initialProducts,
+  categories,
+  settings,
+  catalogError,
+}: ProductCatalogProps) {
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [cart, setCart] = useState<CartItem[]>([]);
-  const [products, setProducts] = useState<Product[]>([]);
-  const [isLoadingProducts, setIsLoadingProducts] = useState(true);
-  const [catalogError, setCatalogError] = useState<CatalogError | null>(null);
+  const products: Product[] = initialProducts;
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [selectedGroup, setSelectedGroup] = useState<ProductGroup | null>(null);
   const [editingCartItemId, setEditingCartItemId] = useState<string | null>(null);
   const [isCartOpen, setIsCartOpen] = useState(false);
-  const [sheetStatus, setSheetStatus] = useState<"idle" | "sending" | "sent" | "error" | "not-configured">("idle");
   const [isDark, setIsDark] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    setCatalogError(null);
-
-    if (!GOOGLE_SHEETS_URL) {
-      console.warn(
-        "[LuxurySport] NEXT_PUBLIC_GOOGLE_SHEETS_URL no está configurada. El catálogo no puede cargarse.",
-      );
-      setProducts([]);
-      setCatalogError({
-        kind: "not-configured",
-        message:
-          "Catálogo no configurado: falta la variable NEXT_PUBLIC_GOOGLE_SHEETS_URL.",
-      });
-      setIsLoadingProducts(false);
-      return;
-    }
-
-    setIsLoadingProducts(true);
-    fetch(GOOGLE_SHEETS_URL, { method: "GET" })
-      .then(async (response) => {
-        if (!response.ok) {
-          const detail = await response.text().catch(() => "");
-          console.error(
-            `[LuxurySport] GET al catálogo respondió HTTP ${response.status}.`,
-            detail,
-          );
-          throw new Error(`http-${response.status}`);
-        }
-        const contentType = response.headers.get("content-type") ?? "";
-        if (!contentType.includes("application/json")) {
-          console.error(
-            "[LuxurySport] La respuesta no es JSON. ¿La web app de Apps Script está publicada y accesible?",
-            contentType,
-          );
-          throw new Error("parse");
-        }
-        return response.json() as Promise<{
-          ok?: boolean;
-          products?: Record<string, unknown>[];
-        }>;
-      })
-      .then((data) => {
-        if (cancelled) return;
-
-        if (!data || data.ok !== true) {
-          console.error(
-            "[LuxurySport] Respuesta del catálogo sin ok:true.",
-            data,
-          );
-          setProducts([]);
-          setCatalogError({
-            kind: "empty",
-            message:
-              "Google Sheets respondió sin un catálogo válido (ok=false). Revisa la pestaña Catalogo y el doGet.",
-          });
-          setIsLoadingProducts(false);
-          return;
-        }
-
-        if (!Array.isArray(data.products) || data.products.length === 0) {
-          console.warn(
-            "[LuxurySport] El catálogo llegó vacío desde Google Sheets.",
-            data,
-          );
-          setProducts([]);
-          setCatalogError({
-            kind: "empty",
-            message:
-              "El catálogo de Google Sheets está vacío. Agrega filas en la pestaña Catalogo.",
-          });
-          setIsLoadingProducts(false);
-          return;
-        }
-
-        setProducts(data.products.map(normalizeProductRow));
-        setCatalogError(null);
-        setIsLoadingProducts(false);
-      })
-      .catch((error: unknown) => {
-        if (cancelled) return;
-        console.error(
-          "[LuxurySport] No se pudo cargar el catálogo desde Google Sheets.",
-          error,
-        );
-        setProducts([]);
-        setCatalogError({
-          kind: "network",
-          message:
-            "No se pudo cargar el catálogo desde Google Sheets. Revisa la URL, la publicación de la web app y tu conexión.",
-        });
-        setIsLoadingProducts(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const teamCategories = useMemo<TeamCategory[]>(() => {
-    const uniqueTeams = Array.from(
-      new Set(products.map((product) => product.equipo).filter(Boolean)),
-    );
-    return [
+  const teamCategories = useMemo<TeamCategory[]>(
+    () => [
       { id: "all", name: "Todos" },
-      ...uniqueTeams.map((equipo) => ({ id: equipo, name: equipo })),
-    ];
-  }, [products]);
+      ...categories.map((category) => ({
+        id: category.name,
+        name: category.name,
+      })),
+    ],
+    [categories],
+  );
 
   useEffect(() => {
     const savedTheme = window.localStorage.getItem("luxury-sport-theme");
@@ -278,9 +122,7 @@ export function ProductCatalog() {
       return matchesCategory && matchesSearch;
     });
 
-    return [...filtered].sort(
-      (a, b) => Number(b.disponible) - Number(a.disponible),
-    );
+    return filtered;
   }, [productGroups, searchQuery, selectedCategory]);
 
   const totalItems = useMemo(
@@ -289,6 +131,16 @@ export function ProductCatalog() {
   );
 
   const addProductToCart = (payload: ProductPayload) => {
+    const currentProduct = products.find(
+      (product) => product.id === payload.productId,
+    );
+    if (
+      !currentProduct?.disponible ||
+      !currentProduct.tallasDisponibles.includes(payload.size)
+    ) {
+      return;
+    }
+
     const newItem: CartItem = {
       id: `${payload.productId}-${Date.now()}`,
       productId: payload.productId,
@@ -332,6 +184,9 @@ export function ProductCatalog() {
 
   const handleConsultGroup = (group: ProductGroup) => {
     const link = createAvailabilityConsultLink({
+      phoneNumber: settings.whatsapp_number,
+      currencyCode: settings.currency_code,
+      currencyLocale: settings.currency_locale,
       equipo: group.equipo,
       tipo: group.tipo,
       precio: group.products[0]?.precio,
@@ -410,38 +265,15 @@ export function ProductCatalog() {
     deliveryAddress?: string;
   }) => {
     if (cart.length === 0) return;
+    if (!settings.is_open) return;
 
-    const link = createWhatsAppOrderLink({ cart, ...order });
-    const total = cart.reduce(
-      (sum, item) => sum + item.price * item.quantity,
-      0,
-    );
-    const orderPayload = {
-      clientName: order.customerName,
-      orderType: order.orderType,
-      address: order.deliveryAddress ?? "",
-      items: cart,
-      total,
-    };
-
-    if (GOOGLE_SHEETS_URL) {
-      setSheetStatus("sending");
-      try {
-        await fetch(GOOGLE_SHEETS_URL, {
-          method: "POST",
-          mode: "no-cors",
-          headers: { "Content-Type": "text/plain;charset=utf-8" },
-          body: JSON.stringify(orderPayload),
-        });
-        setSheetStatus("sent");
-      } catch (error: unknown) {
-        console.error("No se pudo registrar el pedido en Google Sheets.", error);
-        setSheetStatus("error");
-      }
-    } else {
-      setSheetStatus("not-configured");
-    }
-
+    const link = createWhatsAppOrderLink({
+      phoneNumber: settings.whatsapp_number,
+      currencyCode: settings.currency_code,
+      currencyLocale: settings.currency_locale,
+      cart,
+      ...order,
+    });
     window.open(link, "_blank", "noopener,noreferrer");
   };
 
@@ -450,10 +282,22 @@ export function ProductCatalog() {
       <div className="menu-shell">
         <Header
           totalItems={totalItems}
+          storeName={settings.store_name}
           onOpenCart={() => setIsCartOpen(true)}
         />
 
         <main className="catalog-view">
+          {!settings.is_open ? (
+            <div className="catalog-error" role="status">
+              La tienda está cerrada temporalmente. Puedes consultar disponibilidad por WhatsApp.
+            </div>
+          ) : null}
+          {catalogError ? (
+            <div className="catalog-error" role="alert">
+              <strong>No se pudo cargar el catálogo.</strong>
+              <p>{catalogError}</p>
+            </div>
+          ) : null}
           <SearchBar
             value={searchQuery}
             onChange={setSearchQuery}
@@ -464,21 +308,6 @@ export function ProductCatalog() {
             selectedCategory={selectedCategory}
             onSelect={setSelectedCategory}
           />
-          {isLoadingProducts ? (
-            <div
-              className="catalog-loading"
-              role="status"
-              aria-live="polite"
-            >
-              Cargando catálogo desde Google Sheets...
-            </div>
-          ) : null}
-          {!isLoadingProducts && catalogError ? (
-            <div className="catalog-error" role="alert">
-              <strong>No se pudo cargar el catálogo.</strong>
-              <p>{catalogError.message}</p>
-            </div>
-          ) : null}
           <section className="product-grid" aria-live="polite">
             {filteredGroups.map((group) => (
               <ProductGroupCard
@@ -486,10 +315,12 @@ export function ProductCatalog() {
                 group={group}
                 onOpen={handleOpenGroup}
                 onConsult={handleConsultGroup}
+                currencyCode={settings.currency_code}
+                currencyLocale={settings.currency_locale}
               />
             ))}
           </section>
-          {!isLoadingProducts && !catalogError && filteredGroups.length === 0 ? (
+          {!catalogError && filteredGroups.length === 0 ? (
             <div className="empty-category">
               No encontramos camisetas con esa búsqueda.
             </div>
@@ -527,6 +358,8 @@ export function ProductCatalog() {
           }
           onClose={handleCloseProductModal}
           onConfirm={handleConfirmProductModal}
+          currencyCode={settings.currency_code}
+          currencyLocale={settings.currency_locale}
         />
       ) : null}
 
@@ -536,6 +369,9 @@ export function ProductCatalog() {
           group={selectedGroup}
           onClose={() => setSelectedGroup(null)}
           onConfirm={handleGroupConfirm}
+          phoneNumber={settings.whatsapp_number}
+          currencyCode={settings.currency_code}
+          currencyLocale={settings.currency_locale}
         />
       ) : null}
 
@@ -548,7 +384,9 @@ export function ProductCatalog() {
         onRemove={handleRemove}
         onEdit={handleEditCartItem}
         onSubmitOrder={handleOrderSubmit}
-        sheetStatus={sheetStatus}
+        isStoreOpen={settings.is_open}
+        currencyCode={settings.currency_code}
+        currencyLocale={settings.currency_locale}
       />
     </div>
   );

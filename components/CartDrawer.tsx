@@ -20,7 +20,9 @@ type CartDrawerProps = {
   onRemove: (itemId: string) => void;
   onEdit: (item: CartItem) => void;
   onSubmitOrder: (order: OrderDetails) => void;
-  sheetStatus: "idle" | "sending" | "sent" | "error" | "not-configured";
+  isStoreOpen: boolean;
+  currencyCode: string;
+  currencyLocale: string;
 };
 
 export function CartDrawer({
@@ -32,7 +34,9 @@ export function CartDrawer({
   onRemove,
   onEdit,
   onSubmitOrder,
-  sheetStatus,
+  isStoreOpen,
+  currencyCode,
+  currencyLocale,
 }: CartDrawerProps) {
   const [isOrderDetailsOpen, setIsOrderDetailsOpen] = useState(false);
   const [customerName, setCustomerName] = useState("");
@@ -213,7 +217,11 @@ export function CartDrawer({
                   </div>
 
                   <span className="text-sm font-semibold text-slate-800">
-                    {formatCurrency(item.price * item.quantity)}
+                    {formatCurrency(
+                      item.price * item.quantity,
+                      currencyCode,
+                      currencyLocale,
+                    )}
                   </span>
                 </div>
               </div>
@@ -228,43 +236,30 @@ export function CartDrawer({
           </div>
           <div className="mt-2 flex items-center justify-between border-t border-slate-200 pt-2 text-lg font-bold text-slate-800">
             <span>Total</span>
-            <span>{formatCurrency(totalAmount)}</span>
+            <span>
+              {formatCurrency(totalAmount, currencyCode, currencyLocale)}
+            </span>
           </div>
         </div>
 
         <button
           type="button"
-          disabled={cart.length === 0}
+          disabled={cart.length === 0 || !isStoreOpen}
           onClick={() => updateOrderDetailsOpen(true)}
           className={[
             "mt-4 flex w-full items-center justify-center gap-2 rounded-2xl px-4 py-3 text-sm font-semibold text-white transition",
-            cart.length > 0
+            cart.length > 0 && isStoreOpen
               ? "bg-green-600 hover:bg-green-500"
               : "cursor-not-allowed bg-slate-300 text-slate-500",
           ].join(" ")}
         >
-          <span>Pedir por</span>
+          <span>{isStoreOpen ? "Pedir por" : "Tienda cerrada"}</span>
           <img
             src="/images/ws%20logo.svg"
             alt="WhatsApp"
             className="h-5 w-5 object-contain"
           />
         </button>
-        {sheetStatus === "sent" ? (
-          <p className="mt-2 text-center text-xs font-medium text-emerald-700" role="status">
-            Pedido registrado en Google Sheets.
-          </p>
-        ) : null}
-        {sheetStatus === "error" ? (
-          <p className="mt-2 text-center text-xs font-medium text-red-700" role="alert">
-            No se pudo registrar en Google Sheets. WhatsApp sigue disponible.
-          </p>
-        ) : null}
-        {sheetStatus === "not-configured" ? (
-          <p className="mt-2 text-center text-xs text-slate-500" role="status">
-            Google Sheets aún no está configurado.
-          </p>
-        ) : null}
       </aside>
 
       {isOrderDetailsOpen ? (
@@ -330,16 +325,6 @@ export function CartDrawer({
                 ))}
               </div>
             </fieldset>
-
-            {sheetStatus === "sending" ? (
-              <p className="order-checkout__helper" role="status">Registrando el pedido en Google Sheets...</p>
-            ) : null}
-            {sheetStatus === "sent" ? (
-              <p className="order-checkout__helper" role="status">Pedido registrado en Google Sheets.</p>
-            ) : null}
-            {sheetStatus === "error" ? (
-              <p className="order-checkout__helper" role="alert">No se pudo registrar en Google Sheets. Puedes continuar por WhatsApp.</p>
-            ) : null}
 
             <div
               className="order-checkout__delivery"
