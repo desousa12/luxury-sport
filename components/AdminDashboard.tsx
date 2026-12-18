@@ -668,18 +668,24 @@ export function AdminDashboard({
               ))}
             </select>
           </label>
-          {!isUrbanProduct ? (
-            <label className="text-sm font-semibold text-slate-700">
-              Jugador / variante
-              <input
-                className={inputClass}
-                value={productForm.jugador}
-                onChange={(event) =>
-                  setProductForm({ ...productForm, jugador: event.target.value })
-                }
-              />
-            </label>
-          ) : null}
+           {!isUrbanProduct ? (
+             <label className="text-sm font-semibold text-slate-700">
+               Jugador / variante
+               <input
+                 className={inputClass}
+                 value={productForm.jugador}
+                 onChange={(event) =>
+                   setProductForm({ ...productForm, jugador: event.target.value })
+                 }
+               />
+             </label>
+           ) : (
+             <input
+               type="hidden"
+               name="jugador"
+               value=""
+             />
+           )}
           <label className="text-sm font-semibold text-slate-700">
             Posición en la categoría
             <select

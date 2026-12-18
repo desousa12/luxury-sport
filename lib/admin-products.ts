@@ -4,14 +4,21 @@ import type { StoreProduct } from "./supabase";
 
 import { parseStringArray } from "./admin-api";
 
+/**
+ * Normaliza el nombre de la categoría para detectar "Urbano" de forma robusta:
+ * - Ignora mayúsculas/minúsculas
+ * - Elimina tildes (NFD + regex)
+ * - Elimina espacios al inicio/final
+ * - Compara contra "urbano"
+ */
 export function isUrbanCategoryName(name: string): boolean {
-  return (
-    name
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .trim()
-      .toLocaleLowerCase() === "urbano"
-  );
+  if (!name || typeof name !== "string") return false;
+  const normalized = name
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+  return normalized === "urbano";
 }
 
 export function parseProductBody(body: Record<string, unknown>) {
@@ -77,6 +84,7 @@ export function toAdminProduct(
     ? row.available_sizes.map(String)
     : [];
   const available = row.is_available === true && availableSizes.length > 0;
+  const isUrban = isUrbanCategoryName(categoryName);
 
   return {
     id: String(row.id),
@@ -84,7 +92,7 @@ export function toAdminProduct(
     sort_order: Number(row.sort_order ?? 0),
     nombre: String(row.nombre ?? ""),
     equipo: categoryName,
-    jugador: String(row.jugador ?? "") || undefined,
+    jugador: isUrban ? undefined : (String(row.jugador ?? "") || undefined),
     tipo: String(row.tipo ?? "") || undefined,
     precio: Number(row.precio),
     imagen: String(row.imagen ?? ""),

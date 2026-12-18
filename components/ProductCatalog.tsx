@@ -81,7 +81,15 @@ export function ProductCatalog({
   const productGroups = useMemo<ProductGroup[]>(() => {
     const grouped = new Map<string, Product[]>();
     products.forEach((product) => {
-      const key = `${product.equipo}|||${product.tipo ?? ""}`;
+      // Para productos Urbano, agrupar solo por equipo (sin tipo/jugador)
+      const isUrban = product.equipo
+        .trim()
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "") === "urbano";
+      const key = isUrban
+        ? `${product.equipo}|||`
+        : `${product.equipo}|||${product.tipo ?? ""}`;
       const bucket = grouped.get(key);
       if (bucket) {
         bucket.push(product);

@@ -47,6 +47,13 @@ export function ProductGroupModal({
   const price = selectedProduct?.precio ?? group.products[0]?.precio ?? 0;
   const label = group.tipo ? `${group.equipo} · ${group.tipo}` : group.equipo;
 
+  // Detectar si es categoría Urbano
+  const isUrbanGroup = group.equipo
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "") === "urbano";
+
   const selectedSizeAvailable =
     Boolean(selectedProduct?.disponible && selectedSize) &&
     Boolean(selectedProduct?.tallasDisponibles.includes(selectedSize));
@@ -202,27 +209,43 @@ export function ProductGroupModal({
             </strong>
           </div>
 
-          <fieldset className="product-modal__section">
-            <legend>
-              Jugador <span>Obligatorio</span>
-            </legend>
-            <div className="player-chips">
-              {group.products.map((product) => (
-                <button
-                  key={product.id}
-                  type="button"
-                  className={`player-chip${selectedProductId === product.id ? " player-chip--selected" : ""}`}
-                  aria-pressed={selectedProductId === product.id}
-                  onClick={() => {
-                    setSelectedProductId(product.id);
-                    setSelectedSize("");
-                  }}
-                >
-                  {playerLabel(product)}
-                </button>
-              ))}
-            </div>
-          </fieldset>
+          {!isUrbanGroup ? (
+            <>
+              <fieldset className="product-modal__section">
+                <legend>
+                  Jugador <span>Obligatorio</span>
+                </legend>
+                <div className="player-chips">
+                  {group.products.map((product) => (
+                    <button
+                      key={product.id}
+                      type="button"
+                      className={`player-chip${selectedProductId === product.id ? " player-chip--selected" : ""}`}
+                      aria-pressed={selectedProductId === product.id}
+                      onClick={() => {
+                        setSelectedProductId(product.id);
+                        setSelectedSize("");
+                      }}
+                    >
+                      {playerLabel(product)}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+            </>
+          ) : (
+            // Para productos Urbano, auto-seleccionar el primer producto
+            <input
+              type="hidden"
+              name="selectedProductId"
+              value={selectedProductId || group.products[0]?.id || ""}
+              onChange={() => {
+                if (!selectedProductId && group.products[0]) {
+                  setSelectedProductId(group.products[0].id);
+                }
+              }}
+            />
+          )}
 
           {selectedProduct ? (
             <>
